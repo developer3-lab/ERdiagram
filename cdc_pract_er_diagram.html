@@ -1,0 +1,1426 @@
+
+<style>
+body { margin: 0; }
+h2.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+.legend-bar { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--color-border-tertiary); }
+.legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--color-text-secondary); cursor: pointer; padding: 4px 10px; border-radius: 20px; border: 1px solid var(--color-border-tertiary); transition: background 0.15s; user-select: none; }
+.legend-item:hover { background: var(--color-background-secondary); }
+.legend-item.active { border-color: var(--color-border-primary); color: var(--color-text-primary); font-weight: 500; }
+.dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.tabs { display: flex; gap: 4px; padding: 8px 16px 0; border-bottom: 1px solid var(--color-border-tertiary); overflow-x: auto; }
+.tab { padding: 6px 14px; font-size: 12px; border-radius: 6px 6px 0 0; border: 1px solid var(--color-border-tertiary); border-bottom: none; cursor: pointer; color: var(--color-text-secondary); background: var(--color-background-secondary); white-space: nowrap; }
+.tab.active { color: var(--color-text-primary); background: var(--color-background-primary); border-color: var(--color-border-primary); font-weight: 500; }
+.erd-container { padding: 16px; overflow: auto; }
+.erd-container svg { max-width: 100%; }
+.info-panel { padding: 12px 16px; font-size: 12px; color: var(--color-text-secondary); border-top: 1px solid var(--color-border-tertiary); display: flex; gap: 24px; flex-wrap: wrap; }
+.stat { display: flex; flex-direction: column; }
+.stat strong { font-size: 18px; font-weight: 500; color: var(--color-text-primary); }
+</style>
+
+<h2 class="sr-only">CDC Pract platform database ER diagram — 70+ tables across 13 domain groups</h2>
+
+<div class="legend-bar" id="legend"></div>
+<div class="tabs" id="tabs"></div>
+<div class="erd-container" id="erd"></div>
+<div class="info-panel" id="stats"></div>
+
+<script type="module">
+import mermaid from 'https://esm.sh/mermaid@11/dist/mermaid.esm.min.mjs';
+
+const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+await document.fonts.ready;
+mermaid.initialize({
+  startOnLoad: false,
+  theme: 'base',
+  fontFamily: '"Anthropic Sans", sans-serif',
+  themeVariables: {
+    darkMode: dark,
+    fontSize: '12px',
+    fontFamily: '"Anthropic Sans", sans-serif',
+    lineColor: dark ? '#9c9a92' : '#73726c',
+    textColor: dark ? '#c2c0b6' : '#3d3d3a',
+    primaryColor: dark ? '#1a2a3a' : '#E6F1FB',
+    primaryBorderColor: dark ? '#185FA5' : '#378ADD',
+    primaryTextColor: dark ? '#B5D4F4' : '#0C447C',
+    edgeLabelBackground: dark ? '#2c2c2a' : '#f1efe8',
+  },
+});
+
+const sections = [
+  {
+    id: 'platform',
+    label: 'Platform & Org',
+    color: '#378ADD',
+    tables: 7,
+    diagram: `erDiagram
+  organizations {
+    bigint id PK
+    varchar name
+    varchar slug UK
+    varchar code UK
+    enum type
+    varchar email
+    enum status
+    tinyint is_active
+    tinyint onboarding_status
+    bigint approved_by FK
+    bigint created_by FK
+  }
+  branches {
+    bigint id PK
+    bigint center_id FK
+    varchar name
+    varchar code
+    decimal latitude
+    decimal longitude
+    json operating_hours
+    tinyint is_active
+    bigint created_by FK
+  }
+  addresses {
+    bigint id PK
+    varchar addressable_type
+    bigint addressable_id
+    bigint center_id FK
+    enum type
+    varchar city
+    varchar country
+    tinyint is_primary
+    bigint verified_by FK
+  }
+  subscriptions {
+    bigint id PK
+    bigint center_id FK
+    varchar plan_code
+    enum billing_cycle
+    decimal amount
+    date starts_at
+    date ends_at
+    enum status
+    bigint renewed_from_id FK
+    bigint cancelled_by FK
+  }
+  subscription_plans {
+    bigint id PK
+    varchar code UK
+    varchar name
+    enum billing_cycle
+    decimal price_monthly
+    json included_modules
+    tinyint is_active
+    bigint created_by FK
+  }
+  modules {
+    bigint id PK
+    varchar code UK
+    varchar name
+    json dependencies
+    tinyint is_core
+    tinyint is_active
+  }
+  organization_modules {
+    bigint id PK
+    bigint center_id FK
+    bigint module_id FK
+    tinyint is_enabled
+    bigint enabled_by FK
+    bigint disabled_by FK
+  }
+  organizations ||--o{ branches : "has"
+  organizations ||--o{ subscriptions : "billed via"
+  organizations ||--o{ organization_modules : "has"
+  subscriptions }o--|| subscription_plans : "uses plan"
+  modules ||--o{ organization_modules : "enabled in"
+  organizations ||--o{ addresses : "has (morph)"
+  branches ||--o{ addresses : "has (morph)"
+  subscriptions }o--o| subscriptions : "renewed from"`
+  },
+  {
+    id: 'users',
+    label: 'Users & RBAC',
+    color: '#534AB7',
+    tables: 9,
+    diagram: `erDiagram
+  users {
+    bigint id PK
+    bigint center_id FK
+    bigint branch_id FK
+    varchar email UK
+    varchar password
+    tinyint is_active
+    tinyint two_factor_enabled
+    timestamp last_login_at
+    bigint created_by FK
+  }
+  platform_admin_profiles {
+    bigint id PK
+    bigint user_id FK
+    varchar employee_id UK
+    varchar department
+    enum access_level
+    tinyint can_manage_billing
+    json allowed_org_ids
+  }
+  roles {
+    bigint id PK
+    varchar name
+    varchar guard_name
+    bigint center_id FK
+    tinyint is_system
+  }
+  permissions {
+    bigint id PK
+    varchar name UK
+    varchar category
+    tinyint is_platform
+  }
+  model_has_roles {
+    bigint role_id FK
+    varchar model_type
+    bigint model_id
+  }
+  model_has_permissions {
+    bigint permission_id FK
+    varchar model_type
+    bigint model_id
+  }
+  role_has_permissions {
+    bigint permission_id FK
+    bigint role_id FK
+  }
+  admin_login_sessions {
+    bigint id PK
+    bigint user_id FK
+    bigint token_id FK
+    varchar ip_address
+    tinyint is_active
+    bigint revoked_by FK
+    timestamp logged_in_at
+  }
+  personal_access_tokens {
+    bigint id PK
+    varchar tokenable_type
+    bigint tokenable_id
+    varchar token UK
+    text abilities
+    timestamp expires_at
+  }
+  users ||--|| platform_admin_profiles : "has profile"
+  users ||--o{ model_has_roles : "assigned"
+  users ||--o{ model_has_permissions : "overrides"
+  roles ||--o{ model_has_roles : "given to"
+  roles ||--o{ role_has_permissions : "has"
+  permissions ||--o{ role_has_permissions : "in"
+  permissions ||--o{ model_has_permissions : "on"
+  users ||--o{ admin_login_sessions : "has sessions"
+  admin_login_sessions }o--|| personal_access_tokens : "uses token"`
+  },
+  {
+    id: 'onboarding',
+    label: 'Onboarding',
+    color: '#1D9E75',
+    tables: 6,
+    diagram: `erDiagram
+  onboarding_flows {
+    bigint id PK
+    bigint center_id FK
+    enum status
+    tinyint step1_org_done
+    tinyint step2_branch_done
+    tinyint step3_subscription_done
+    tinyint step4_modules_done
+    tinyint step5_admin_done
+    tinyint step6_review_done
+    bigint approved_by FK
+    bigint rejected_by FK
+  }
+  onboarding_communications {
+    bigint id PK
+    bigint flow_id FK
+    bigint center_id FK
+    bigint sender_id FK
+    enum direction
+    enum type
+    text message
+    tinyint is_internal
+  }
+  platform_settings {
+    bigint id PK
+    varchar group
+    varchar key UK
+    text value
+    enum type
+    tinyint is_public
+    tinyint is_encrypted
+    bigint updated_by FK
+  }
+  platform_setting_history {
+    bigint id PK
+    bigint setting_id FK
+    text old_value
+    text new_value
+    bigint changed_by FK
+    varchar ip_address
+  }
+  audit_logs {
+    bigint id PK
+    bigint actor_id FK
+    varchar actor_role
+    bigint center_id FK
+    bigint branch_id FK
+    varchar event
+    varchar event_category
+    json old_values
+    json new_values
+    varchar ip_address
+  }
+  organization_health_snapshots {
+    bigint id PK
+    bigint center_id FK
+    date snapshot_date
+    smallint total_branches
+    smallint total_staff
+    int total_parents
+    int total_children
+    tinyint health_score
+    json health_flags
+  }
+  organizations ||--|| onboarding_flows : "has"
+  onboarding_flows ||--o{ onboarding_communications : "has messages"
+  platform_settings ||--o{ platform_setting_history : "history"
+  organizations ||--o{ organization_health_snapshots : "monitored"`
+  },
+  {
+    id: 'billing',
+    label: 'Billing',
+    color: '#BA7517',
+    tables: 5,
+    diagram: `erDiagram
+  billing_invoices {
+    bigint id PK
+    varchar invoice_number UK
+    bigint center_id FK
+    bigint subscription_id FK
+    decimal subtotal
+    decimal tax_amount
+    decimal total_amount
+    enum status
+    date due_date
+    timestamp paid_at
+    bigint voided_by FK
+  }
+  subscription_renewals {
+    bigint id PK
+    bigint center_id FK
+    bigint old_subscription_id FK
+    bigint new_subscription_id FK
+    bigint invoice_id FK
+    enum renewal_type
+    decimal amount_charged
+    bigint renewed_by FK
+  }
+  platform_dashboard_metrics {
+    bigint id PK
+    date metric_date UK
+    int total_organizations
+    int active_organizations
+    decimal mrr
+    decimal arr
+    int subscriptions_active
+    timestamp computed_at
+  }
+  org_payment_configs {
+    bigint id PK
+    bigint center_id FK
+    bigint branch_id FK
+    enum gateway_type
+    tinyint is_active
+    varchar razorpay_key_id
+    varchar stripe_publishable_key
+    enum platform_fee_type
+    decimal platform_fee_value
+    bigint created_by FK
+  }
+  payment_settlements {
+    bigint id PK
+    varchar settlement_ref UK
+    bigint center_id FK
+    bigint branch_id FK
+    enum gateway_type
+    decimal gross_amount
+    decimal platform_fee
+    decimal net_settlement_amount
+    enum status
+    bigint processed_by FK
+  }
+  subscriptions ||--o{ billing_invoices : "invoiced via"
+  subscriptions ||--o{ subscription_renewals : "renewed in"
+  billing_invoices ||--o| subscription_renewals : "generated for"
+  organizations ||--o{ org_payment_configs : "configured"
+  organizations ||--o{ payment_settlements : "settled to"`
+  },
+  {
+    id: 'appointments',
+    label: 'Appointments',
+    color: '#D85A30',
+    tables: 10,
+    diagram: `erDiagram
+  appointments {
+    bigint id PK
+    varchar appointment_ref UK
+    bigint center_id FK
+    bigint branch_id FK
+    bigint service_id FK
+    bigint service_type_id FK
+    bigint department_id FK
+    bigint employee_id FK
+    bigint customer_id FK
+    bigint child_id FK
+    bigint lead_id FK
+    bigint consultation_mode_id FK
+    date appointment_date
+    enum booking_status
+    tinyint is_recurring
+    bigint recurring_series_id FK
+    bigint booking_policy_id FK
+    decimal amount_charged
+  }
+  appointment_sessions {
+    bigint id PK
+    bigint appointment_id FK
+    bigint center_id FK
+    bigint branch_id FK
+    bigint therapist_id FK
+    bigint video_session_id FK
+    date session_date
+    enum session_status
+    bigint session_policy_id FK
+    decimal policy_missed_fee
+    text notes
+    tinyint is_locked
+  }
+  appointment_video_sessions {
+    bigint id PK
+    bigint appointment_id FK
+    bigint session_id FK
+    varchar agora_channel_name UK
+    bigint therapist_uid
+    bigint customer_uid
+    enum room_status
+    int call_duration_secs
+    tinyint is_recorded
+    varchar recording_url
+  }
+  appointment_log {
+    bigint id PK
+    bigint appointment_id FK
+    bigint center_id FK
+    bigint changed_by FK
+    enum log_type
+    varchar old_status
+    varchar new_status
+    bigint policy_id FK
+    decimal fee_applied
+  }
+  appointment_series {
+    bigint id PK
+    bigint center_id FK
+    bigint branch_id FK
+    bigint child_id FK
+    bigint customer_id FK
+    bigint service_id FK
+    bigint employee_id FK
+    enum frequency
+    json days_of_week
+    enum status
+  }
+  therapy_assignments {
+    bigint id PK
+    bigint center_id FK
+    bigint branch_id FK
+    bigint appointment_id FK
+    bigint child_id FK
+    bigint therapist_id FK
+    bigint service_id FK
+    bigint service_type_id FK
+    int total_sessions
+    int completed_sessions
+    int remaining_sessions
+    enum status
+  }
+  appointment_payments {
+    bigint id PK
+    bigint appointment_id FK
+    bigint center_id FK
+    bigint branch_id FK
+    bigint user_id FK
+    bigint payment_config_id FK
+    bigint settlement_id FK
+    decimal amount
+    enum payment_status
+    varchar razorpay_payment_id
+    varchar stripe_payment_intent_id
+  }
+  appointment_refunds {
+    bigint id PK
+    bigint appointment_payment_id FK
+    bigint center_id FK
+    varchar razorpay_refund_id
+    int refund_amount_in_paise
+    enum refund_status
+    bigint initiated_by FK
+  }
+  feedback {
+    bigint id PK
+    bigint appointment_id FK
+    bigint center_id FK
+    bigint customer_id FK
+    bigint therapist_id FK
+    bigint policy_id FK
+    tinyint rating
+    text comment
+    timestamp submitted_at
+  }
+  feedback_tags {
+    bigint id PK
+    bigint feedback_id FK
+    bigint review_tag_id FK
+  }
+  appointments ||--o{ appointment_sessions : "has sessions"
+  appointment_sessions ||--o| appointment_video_sessions : "video in"
+  appointments ||--o{ appointment_log : "audited in"
+  appointments }o--|| appointment_series : "part of"
+  appointments ||--o{ appointment_payments : "paid via"
+  appointment_payments ||--o{ appointment_refunds : "refunded"
+  appointments ||--o| feedback : "reviewed in"
+  feedback ||--o{ feedback_tags : "tagged"
+  appointments ||--o{ therapy_assignments : "Tracks ongoing therapy assignment lifecycle — sessions planned, completed, and remaining.
+"`
+  },
+  {
+    id: 'policies',
+    label: 'Policies',
+    color: '#9C3370',
+    tables: 5,
+    diagram: `erDiagram
+  center_policies {
+    bigint id PK
+    bigint center_id FK
+    tinyint cancellation_allowed
+    smallint cancellation_notice_hours
+    enum cancellation_fee_type
+    decimal cancellation_fee_value
+    tinyint reschedule_allowed
+    smallint max_reschedules_per_appointment
+    tinyint feedback_enabled
+    smallint feedback_window_hours
+    enum no_show_fee_type
+    decimal no_show_fee_value
+    bigint created_by FK
+  }
+  branch_policies {
+    bigint id PK
+    bigint center_id FK
+    bigint branch_id FK
+    bigint center_policy_id FK
+    smallint cancellation_notice_hours
+    tinyint reschedule_allowed
+    tinyint feedback_enabled
+    enum no_show_fee_type
+    bigint created_by FK
+  }
+  policy_change_logs {
+    bigint id PK
+    bigint center_id FK
+    bigint branch_id FK
+    enum policy_level
+    bigint policy_id
+    json old_values
+    json new_values
+    bigint changed_by FK
+  }
+  therapist_change_requests {
+    bigint id PK
+    bigint center_id FK
+    bigint branch_id FK
+    bigint appointment_id FK
+    bigint old_therapist_id FK
+    bigint new_therapist_id FK
+    bigint requested_by FK
+    bigint policy_id FK
+    enum status
+    bigint reviewed_by FK
+  }
+  appointment_reschedule_requests {
+    bigint id PK
+    bigint center_id FK
+    bigint branch_id FK
+    bigint appointment_id FK
+    bigint requested_by FK
+    bigint policy_id FK
+    date proposed_date
+    enum status
+    tinyint policy_violation
+    bigint reviewed_by FK
+  }
+  organizations ||--|| center_policies : "has policy"
+  branches ||--|| branch_policies : "has policy"
+  center_policies ||--o{ branch_policies : "inherited by"
+  center_policies ||--o{ policy_change_logs : "logged"
+  branch_policies ||--o{ policy_change_logs : "logged"
+  appointments ||--o{ therapist_change_requests : "has"
+  appointments ||--o{ appointment_reschedule_requests : "has"`
+  },
+  {
+    id: 'services',
+    label: 'Services',
+    color: '#0F6E56',
+    tables: 6,
+    diagram: `erDiagram
+  service_types {
+    bigint id PK
+    bigint center_id FK
+    varchar code
+    varchar label
+    smallint default_duration_mins
+    tinyint allows_recurring
+    tinyint allows_group_booking
+    tinyint requires_session_notes
+    tinyint is_billable
+    tinyint is_virtual_allowed
+    json allowed_consultation_modes
+    bigint created_by FK
+  }
+  services {
+    bigint id PK
+    bigint center_id FK
+    bigint service_type_id FK
+    bigint department_id FK
+    varchar service_code
+    varchar name
+    smallint duration_mins
+    decimal fee
+    tinyint is_fee_variable
+    tinyint is_package
+    tinyint is_active
+  }
+  service_branch_settings {
+    bigint id PK
+    bigint service_id FK
+    bigint branch_id FK
+    bigint center_id FK
+    decimal fee_override
+    smallint duration_override_mins
+    tinyint is_available
+  }
+  service_designation_map {
+    bigint id PK
+    bigint service_id FK
+    bigint designation_id FK
+    bigint center_id FK
+    tinyint is_primary
+  }
+  packages {
+    bigint id PK
+    bigint center_id FK
+    bigint service_id FK
+    bigint service_type_id FK
+    varchar package_code
+    varchar name
+    smallint total_sessions
+    smallint validity_days
+    decimal price
+    tinyint is_active
+  }
+  package_enrollments {
+    bigint id PK
+    bigint center_id FK
+    bigint child_id FK
+    bigint package_id FK
+    bigint benefit_id FK
+    decimal final_amount_paid
+    date start_date
+    enum payment_status
+  }
+  service_types ||--o{ services : "types"
+  services ||--o{ service_branch_settings : "overrides"
+  services ||--o{ service_designation_map : "mapped to"
+  services ||--o{ packages : "in"
+  packages ||--o{ package_enrollments : "enrolled"`
+  },
+  {
+    id: 'patients',
+    label: 'Patients & CRM',
+    color: '#D05538',
+    tables: 11,
+    diagram: `erDiagram
+  parents {
+    bigint id PK
+    bigint center_id FK
+    bigint branch_id FK
+    varchar parent_ref UK
+    bigint user_id FK
+    varchar first_name
+    varchar phone
+    bigint gender_id FK
+    bigint nationality_id FK
+    bigint city_id FK
+    tinyint is_app_user
+    bigint created_by FK
+  }
+  children {
+    bigint id PK
+    bigint center_id FK
+    bigint branch_id FK
+    varchar child_ref UK
+    varchar first_name
+    date date_of_birth
+    bigint gender_id FK
+    bigint blood_group_id FK
+    bigint concern_id FK
+    tinyint is_active
+    bigint created_by FK
+  }
+  parent_child {
+    bigint id PK
+    bigint parent_id FK
+    bigint child_id FK
+    bigint center_id FK
+    bigint relationship_type_id FK
+    tinyint is_primary_contact
+    tinyint can_book_appointments
+    tinyint can_view_reports
+    tinyint can_make_payments
+    bigint linked_by FK
+  }
+  child_diagnoses {
+    bigint id PK
+    bigint child_id FK
+    bigint center_id FK
+    bigint concern_id FK
+    enum diagnosis_type
+    enum severity
+    date diagnosis_date
+    bigint diagnosed_by FK
+    tinyint is_active
+  }
+  child_benefits {
+    bigint id PK
+    bigint center_id FK
+    bigint child_id FK
+    bigint assessment_id FK
+    enum benefit_type
+    int total_quantity
+    int remaining_quantity
+    enum status
+    bigint granted_by FK
+  }
+  crm_leads {
+    bigint id PK
+    bigint center_id FK
+    bigint source_id FK
+    varchar lead_number UK
+    varchar phone
+    bigint gender_id FK
+    enum status
+    bigint assigned_to FK
+    tinyint is_converted
+    bigint converted_parent_id FK
+    bigint lost_reason_id FK
+    bigint created_by FK
+  }
+  crm_lead_activities {
+    bigint id PK
+    bigint lead_id FK
+    bigint center_id FK
+    enum activity_type
+    text notes
+    varchar outcome
+    bigint performed_by FK
+  }
+  enquiries {
+    bigint id PK
+    bigint center_id FK
+    bigint branch_id FK
+    varchar phone
+    varchar chief_complaint
+    tinyint status
+    timestamp converted_at
+    int converted_by FK
+  }
+  concern_types {
+    bigint id PK
+    bigint center_id FK
+    varchar code
+    varchar label
+    enum category
+    bigint recommended_department_id FK
+    bigint parent_concern_id FK
+    tinyint is_active
+  }
+  genders {
+    bigint id PK
+    varchar code UK
+    varchar label
+    bigint center_id FK
+    tinyint is_active
+  }
+  relationship_types {
+    bigint id PK
+    varchar code UK
+    varchar label
+    tinyint is_active
+  }
+  parents ||--o{ parent_child : "linked"
+  children ||--o{ parent_child : "linked"
+  relationship_types ||--o{ parent_child : "type"
+  children ||--o{ child_diagnoses : "has"
+  concern_types ||--o{ child_diagnoses : "diagnosed"
+  children ||--o{ child_benefits : "granted"
+  crm_leads ||--o{ crm_lead_activities : "timeline"
+  crm_leads }o--o| parents : "converts to"
+  enquiries }o--o| parents : "converts to"
+  genders ||--o{ parents : "gender"
+  genders ||--o{ children : "gender"`
+  },
+  {
+    id: 'hrm',
+    label: 'HRM & Payroll',
+    color: '#185FA5',
+    tables: 12,
+    diagram: `erDiagram
+  staff_profiles {
+    bigint id PK
+    bigint center_id FK
+    bigint branch_id FK
+    bigint user_id FK
+    varchar employee_code UK
+    bigint department_id FK
+    bigint designation_id FK
+    bigint reporting_to FK
+    enum employment_type
+    date join_date
+    enum status
+    bigint created_by FK
+  }
+  departments {
+    bigint id PK
+    bigint center_id FK
+    varchar code
+    varchar name
+    bigint head_staff_id FK
+    tinyint is_active
+  }
+  designations {
+    bigint id PK
+    varchar code
+    varchar name
+    bigint department_id FK
+    tinyint designation_level
+    tinyint can_conduct_sessions
+    tinyint requires_supervision
+    bigint default_salary_structure_id FK
+    bigint center_id FK
+  }
+  salary_structures {
+    bigint id PK
+    bigint branch_id FK
+    varchar name
+    bigint designation_id FK
+    decimal basic_percent
+    decimal hra_percent
+    decimal pf_employee_percent
+    decimal esi_employee_percent
+    date effective_from
+  }
+  staff_salary_assignments {
+    bigint id PK
+    bigint staff_id FK
+    bigint branch_id FK
+    bigint structure_id FK
+    decimal ctc_annual
+    decimal gross_monthly
+    date effective_from
+    enum status
+    bigint approved_by FK
+  }
+  payroll_records {
+    bigint id PK
+    bigint staff_id FK
+    bigint center_id FK
+    bigint branch_id FK
+    bigint salary_structure_id FK
+    tinyint pay_period_month
+    decimal gross_salary
+    decimal net_salary
+    decimal pf_employee
+    enum status
+    bigint approved_by FK
+  }
+  salary_revision_requests {
+    bigint id PK
+    bigint staff_id FK
+    bigint branch_id FK
+    decimal current_ctc_annual
+    decimal proposed_ctc_annual
+    enum revision_type
+    enum status
+    tinyint current_stage
+    bigint requested_by FK
+    bigint applied_assignment_id FK
+  }
+  staff_designation_history {
+    bigint id PK
+    bigint staff_id FK
+    bigint center_id FK
+    bigint old_designation_id FK
+    bigint new_designation_id FK
+    date effective_date
+    enum change_type
+    bigint changed_by FK
+  }
+  staff_bank_details {
+    bigint id PK
+    bigint staff_id FK
+    bigint center_id FK
+    varchar account_number
+    varchar ifsc_code
+    tinyint is_verified
+    bigint verified_by FK
+  }
+  staff_documents {
+    bigint id PK
+    bigint staff_id FK
+    bigint center_id FK
+    enum document_type
+    varchar file_url
+    tinyint is_verified
+    bigint verified_by FK
+  }
+  staff_emergency_contacts {
+    bigint id PK
+    bigint staff_id FK
+    bigint center_id FK
+    varchar name
+    varchar phone
+    tinyint is_primary
+  }
+  employment_types {
+    bigint id PK
+    varchar code UK
+    varchar label
+    tinyint is_eligible_for_pf
+    tinyint is_eligible_for_esi
+  }
+  departments ||--o{ staff_profiles : "employs"
+  designations ||--o{ staff_profiles : "has"
+  salary_structures ||--o{ staff_salary_assignments : "used in"
+  staff_profiles ||--o{ staff_salary_assignments : "assigned"
+  staff_profiles ||--o{ payroll_records : "paid"
+  salary_structures ||--o{ payroll_records : "computed from"
+  staff_profiles ||--o{ salary_revision_requests : "revised"
+  salary_revision_requests }o--o| staff_salary_assignments : "results in"
+  staff_profiles ||--o{ staff_designation_history : "history"
+  staff_profiles ||--o{ staff_bank_details : "has"
+  staff_profiles ||--o{ staff_documents : "has"
+  staff_profiles ||--o{ staff_emergency_contacts : "has"`
+  },
+  {
+    id: 'attendance',
+    label: 'Scheduling & Attendance',
+    color: '#3B6D11',
+    tables: 9,
+    diagram: `erDiagram
+  shifts {
+    bigint id PK
+    bigint center_id FK
+    bigint branch_id FK
+    varchar name
+    time start_time
+    time end_time
+    smallint working_mins
+    tinyint grace_in_mins
+    tinyint is_night_shift
+  }
+  department_shifts {
+    bigint id PK
+    bigint center_id FK
+    bigint branch_id FK
+    bigint department_id FK
+    bigint shift_id FK
+    enum scope
+    date effective_from
+    json days_of_week
+  }
+  staff_shift_overrides {
+    bigint id PK
+    bigint staff_id FK
+    bigint center_id FK
+    bigint branch_id FK
+    bigint shift_id FK
+    date effective_from
+    json days_of_week
+    tinyint is_active
+  }
+  time_slot_template {
+    bigint id PK
+    bigint center_id FK
+    bigint branch_id FK
+    bigint shift_id FK
+    varchar name
+    time slot_start
+    time slot_end
+    smallint slot_duration
+    tinyint max_slots
+    json days_of_week
+  }
+  staff_schedules {
+    bigint id PK
+    bigint staff_id FK
+    bigint center_id FK
+    bigint branch_id FK
+    bigint shift_id FK
+    bigint slot_template_id FK
+    date effective_from
+    json days_of_week
+    tinyint is_active
+  }
+  attendance_records {
+    bigint id PK
+    bigint staff_id FK
+    bigint center_id FK
+    bigint branch_id FK
+    bigint shift_id FK
+    date attendance_date
+    timestamp check_in
+    timestamp check_out
+    smallint working_mins
+    smallint overtime_mins
+    enum status
+    enum source
+    tinyint is_regularized
+    bigint approved_by FK
+  }
+  attendance_breaks {
+    bigint id PK
+    bigint attendance_id FK
+    bigint center_id FK
+    bigint staff_id FK
+    bigint break_type_id FK
+    timestamp break_start
+    timestamp break_end
+    smallint duration_mins
+    tinyint is_deductible
+  }
+  break_types {
+    bigint id PK
+    bigint center_id FK
+    varchar name
+    varchar code
+    tinyint default_duration_mins
+    tinyint is_deductible
+  }
+  holidays {
+    bigint id PK
+    bigint center_id FK
+    bigint branch_id FK
+    varchar name
+    date holiday_date
+    enum holiday_type
+  }
+  shifts ||--o{ department_shifts : "assigned"
+  shifts ||--o{ staff_shift_overrides : "overrides"
+  shifts ||--o{ time_slot_template : "templates"
+  shifts ||--o{ staff_schedules : "scheduled"
+  staff_profiles ||--o{ staff_shift_overrides : "custom"
+  staff_profiles ||--o{ staff_schedules : "has"
+  staff_profiles ||--o{ attendance_records : "tracked"
+  attendance_records ||--o{ attendance_breaks : "breaks"
+  break_types ||--o{ attendance_breaks : "type"`
+  },
+  {
+    id: 'leave',
+    label: 'Leave Management',
+    color: '#A32D2D',
+    tables: 7,
+    diagram: `erDiagram
+  leave_types {
+    bigint id PK
+    bigint center_id FK
+    varchar name
+    varchar code
+    decimal days_per_year
+    tinyint is_paid
+    tinyint carry_forward
+    tinyint requires_approval
+    tinyint approval_level_count
+    enum accrual_type
+  }
+  leave_approval_level {
+    bigint id PK
+    bigint center_id FK
+    bigint leave_type_id FK
+    tinyint level_order
+    bigint role_id FK
+    bigint user_id FK
+    varchar authority_label
+    tinyint is_mandatory
+    smallint escalation_hours
+  }
+  leave_applications {
+    bigint id PK
+    bigint staff_id FK
+    bigint leave_type_id FK
+    bigint center_id FK
+    date from_date
+    date to_date
+    decimal days_requested
+    tinyint current_approval_level
+    enum status
+    bigint rejected_by FK
+  }
+  leave_approval_log {
+    bigint id PK
+    bigint application_id FK
+    tinyint level_order
+    bigint approval_level_id FK
+    bigint actioned_by FK
+    enum action
+    timestamp action_at
+    text remarks
+  }
+  leave_balances {
+    bigint id PK
+    bigint staff_id FK
+    bigint leave_type_id FK
+    bigint center_id FK
+    smallint year
+    decimal opening_balance
+    decimal credited
+    decimal used
+    decimal closing_balance
+  }
+  hr_policies {
+    bigint id PK
+    bigint center_id FK
+    bigint branch_id FK
+    varchar title
+    enum category
+    varchar version
+    date effective_from
+    tinyint requires_ack
+    bigint approved_by FK
+  }
+  policy_acknowledgements {
+    bigint id PK
+    bigint policy_id FK
+    bigint staff_id FK
+    bigint center_id FK
+    timestamp acknowledged_at
+    varchar ip_address
+  }
+  leave_types ||--o{ leave_approval_level : "levels"
+  leave_types ||--o{ leave_applications : "applied for"
+  leave_types ||--o{ leave_balances : "balance"
+  leave_applications ||--o{ leave_approval_log : "audit"
+  leave_approval_level ||--o{ leave_approval_log : "actioned"
+  staff_profiles ||--o{ leave_applications : "applies"
+  staff_profiles ||--o{ leave_balances : "has"
+  hr_policies ||--o{ policy_acknowledgements : "acked by"
+  staff_profiles ||--o{ policy_acknowledgements : "acks"`
+  },
+  {
+    id: 'cis',
+    label: 'CIS & Patient Records',
+    color: '#73726c',
+    tables: 14,
+    diagram: `erDiagram
+  patient_registration {
+    bigint id PK
+    bigint enquiry_id FK
+    varchar first_name
+    varchar phone
+    bigint gender_id FK
+    int source
+    int center_id FK
+    tinyint status
+    int added_by FK
+    timestamp deleted_at
+  }
+  cis_forms {
+    bigint id PK
+    int patient FK
+    int center_id FK
+    int branch_id FK
+    int template_id FK
+    tinyint status
+    int completed_by FK
+    timestamp deleted_at
+  }
+  cis_section_status {
+    bigint id PK
+    bigint cis_form_id FK
+    varchar section_key
+    tinyint is_complete
+    timestamp saved_at
+  }
+  cis_field_definitions {
+    bigint id PK
+    varchar section_key
+    varchar field_key
+    varchar label
+    varchar field_type
+    tinyint is_required
+    tinyint is_active
+  }
+  cis_templates {
+    int id PK
+    int center_id FK
+    varchar name
+    varchar version
+    tinyint is_active
+    int created_by FK
+  }
+  cis_center_field_config {
+    bigint id PK
+    int template_id FK
+    bigint field_id FK
+    tinyint is_enabled
+    tinyint is_required_override
+    varchar label_override
+  }
+  cis_branch_field_config {
+    bigint id PK
+    int branch_id FK
+    bigint center_field_config_id FK
+    tinyint is_enabled
+    varchar label_override
+  }
+  patient_father_details {
+    bigint id PK
+    int patient FK
+    varchar father_name
+    varchar father_mobile
+    varchar father_occupation
+  }
+  patient_mother_details {
+    bigint id PK
+    int patient FK
+    varchar mother_name
+    varchar mother_mobile
+    varchar mother_occupation
+  }
+  patient_mothers_health {
+    bigint id PK
+    int patient FK
+    varchar conception_method
+    varchar nature_of_delivery
+    varchar birth_weight
+    tinyint nicu_admitted
+  }
+  patient_development_milestones {
+    bigint id PK
+    varchar patient FK
+    varchar neck_control_age
+    varchar walk_without_support
+    varchar first_word_age
+    varchar sentences_age
+  }
+  patient_medical_history {
+    bigint id PK
+    int patient FK
+    varchar prev_doctor_name
+    varchar taking_medication
+    varchar history_seizures
+    varchar history_allergies
+  }
+  patient_daily_activities {
+    bigint id PK
+    int patient FK
+    varchar washing_oneself
+    varchar toileting
+    varchar eating_drinking
+    varchar behavioural_concerns
+  }
+  patient_documents {
+    bigint id PK
+    bigint patient FK
+    bigint document_type_id FK
+    varchar file_path
+    varchar mime_type
+    timestamp uploaded_at
+  }
+  patient_registration ||--o{ cis_forms : "has CIS"
+  cis_forms ||--o{ cis_section_status : "tracks sections"
+  cis_templates ||--o{ cis_center_field_config : "configures"
+  cis_field_definitions ||--o{ cis_center_field_config : "enabled"
+  cis_center_field_config ||--o{ cis_branch_field_config : "overridden"
+  patient_registration ||--o| patient_father_details : "has"
+  patient_registration ||--o| patient_mother_details : "has"
+  patient_registration ||--o| patient_mothers_health : "has"
+  patient_registration ||--o| patient_development_milestones : "has"
+  patient_registration ||--o| patient_medical_history : "has"
+  patient_registration ||--o| patient_daily_activities : "has"
+  patient_registration ||--o{ patient_documents : "has"`
+  },
+  {
+    id: 'consultation',
+    label: 'Consultation & Assessment',
+    color: '#533048',
+    tables: 8,
+    diagram: `erDiagram
+  consultations {
+    bigint id PK
+    bigint appointment_id FK
+    bigint therapist_employee_id FK
+    bigint child_id FK
+    bigint center_id FK
+    bigint branch_id FK
+    enum consultation_status
+    enum next_step
+    bigint next_step_record_id FK
+  }
+  consultation_notes {
+    bigint id PK
+    bigint consultation_id FK
+    bigint center_id FK
+    text subjective
+    text objective
+    text assessment_text
+    text plan
+    text ai_summary
+    bigint created_by FK
+    timestamp finalized_at
+  }
+  consultation_referrals {
+    bigint id PK
+    bigint consultation_id FK
+    bigint child_id FK
+    bigint referred_by_employee_id FK
+    bigint from_department_id FK
+    bigint to_department_id FK
+    bigint to_employee_id FK
+    enum next_step_for_dept
+    enum status
+    bigint accepted_by_employee_id FK
+  }
+  assessment_assignments {
+    bigint id PK
+    bigint child_id FK
+    bigint assigned_by_employee_id FK
+    enum source_type
+    bigint source_consultation_id FK
+    bigint source_referral_id FK
+    bigint department_id FK
+    bigint assessment_template_id FK
+    enum booking_mode
+    enum booking_status
+    bigint appointment_id FK
+  }
+  assessment_templates {
+    bigint id PK
+    bigint department_id FK
+    varchar title
+    int applicable_age_min
+    int applicable_age_max
+    enum status
+    bigint created_by FK
+  }
+  assessment_template_sections {
+    bigint id PK
+    bigint template_id FK
+    varchar title
+    varchar section_key
+    enum input_type
+    tinyint is_required
+    tinyint ai_enabled
+    int sort_order
+  }
+  assessment_reports {
+    bigint id PK
+    bigint appointment_id FK
+    bigint assessment_assignment_id FK
+    bigint template_id FK
+    bigint therapist_id FK
+    bigint child_id FK
+    enum status
+    text summary
+    text impression
+    text recommendation
+    varchar pdf_url
+    bigint finalized_by FK
+  }
+  assessment_report_sections {
+    bigint id PK
+    bigint report_id FK
+    bigint template_section_id FK
+    varchar title
+    longtext content
+    text ai_generated
+    longtext meta_data
+  }
+  appointments ||--o| consultations : "starts"
+  consultations ||--o| consultation_notes : "has notes"
+  consultations ||--o{ consultation_referrals : "refers"
+  consultations ||--o{ assessment_assignments : "triggers"
+  consultation_referrals ||--o{ assessment_assignments : "creates"
+  assessment_templates ||--o{ assessment_template_sections : "has"
+  assessment_assignments ||--o| assessment_reports : "generates"
+  assessment_reports ||--o{ assessment_report_sections : "sections"`
+  }
+];
+
+const tabsEl = document.getElementById('tabs');
+const erdEl = document.getElementById('erd');
+const legendEl = document.getElementById('legend');
+const statsEl = document.getElementById('stats');
+let active = 'platform';
+
+function totalTables() { return sections.reduce((a, s) => a + s.tables, 0); }
+
+function renderStats() {
+  const sec = sections.find(s => s.id === active);
+  statsEl.innerHTML = `
+    <div class="stat"><strong>${sec.tables}</strong><span>tables in view</span></div>
+    <div class="stat"><strong>${totalTables()}</strong><span>total tables</span></div>
+    <div class="stat"><strong>${sections.length}</strong><span>domain groups</span></div>
+    <div class="stat" style="margin-left:auto;font-style:italic;align-self:center;font-size:11px">Tech stack: Laravel 12 · MySQL 8.0 · Spatie RBAC · Sanctum</div>
+  `;
+}
+
+function renderLegend() {
+  legendEl.innerHTML = sections.map(s => `
+    <div class="legend-item${s.id === active ? ' active' : ''}" onclick="switchTab('${s.id}')" style="border-color:${s.id === active ? s.color : ''}">
+      <div class="dot" style="background:${s.color}"></div>${s.label}
+    </div>`).join('');
+}
+
+function renderTabs() {
+  tabsEl.innerHTML = sections.map(s => `
+    <div class="tab${s.id === active ? ' active' : ''}" onclick="switchTab('${s.id}')">${s.label}</div>`).join('');
+}
+
+window.switchTab = async function(id) {
+  active = id;
+  renderLegend();
+  renderTabs();
+  renderStats();
+  erdEl.innerHTML = '<div style="padding:40px;text-align:center;color:var(--color-text-secondary);font-size:13px">Rendering diagram…</div>';
+  const sec = sections.find(s => s.id === id);
+  try {
+    const { svg } = await mermaid.render('erd-svg-' + id + '-' + Date.now(), sec.diagram);
+    erdEl.innerHTML = svg;
+    document.querySelectorAll('#erd svg').forEach(s => {
+      s.style.maxWidth = '100%';
+      s.removeAttribute('height');
+    });
+  } catch(e) {
+    erdEl.innerHTML = `<div style="padding:20px;color:var(--color-text-danger);font-size:12px">Render error: ${e.message}</div>`;
+  }
+};
+
+renderLegend();
+renderTabs();
+renderStats();
+await switchTab(active);
+</script>
